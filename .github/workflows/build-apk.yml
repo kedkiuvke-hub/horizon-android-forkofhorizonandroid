@@ -62,6 +62,24 @@ jobs:
           key: android-manual-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'packaging/android/build.gradle') }}-${{ github.sha }}
           restore-keys: |
             android-manual-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'packaging/android/build.gradle') }}-
+      - name: Pin Minecraft version file to the project pin
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('tools/android_prepare.py')
+          s = p.read_text()
+          old = "    lab.download(entry['url'], manifest_path, entry['sha1'])\n"
+          new = (
+              "    try:\n"
+              "        lab.download('https://piston-meta.mojang.com/v1/packages/%s/%s.json' % (pins['manifest_sha1'], version), manifest_path, pins['manifest_sha1'])\n"
+              "    except Exception as error:\n"
+              "        print('Pinned version file unavailable (%s); using the current catalog entry' % error, flush=True)\n"
+              "        lab.download(entry['url'], manifest_path, entry['sha1'])\n"
+          )
+          assert old in s, 'android_prepare.py layout changed'
+          p.write_text(s.replace(old, new))
+          print('patched android_prepare.py')
+          PY
       - name: Prepare engine inputs from official downloads
         run: python3 tools/android_prepare.py --java-home "$JAVA_HOME"
       - name: Build the public arm64 APK
